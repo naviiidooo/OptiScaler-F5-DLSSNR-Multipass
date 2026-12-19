@@ -97,7 +97,8 @@ bool Sl_Inputs::setConstants(const sl::Constants& values, uint32_t frameId)
         int constantsIndex = (frameId > 0) ? IndexForFrameId(frameId) : static_cast<int>(_currentIndex);
         if (constantsIndex < 0 || constantsIndex >= BUFFER_COUNT)
         {
-            LOG_WARN("Frame ID {} not found for Streamline constants, using current index {}", frameId, fgOutput->GetIndex());
+            LOG_WARN("Frame ID {} not found for Streamline constants, using current index {}", frameId,
+                     fgOutput->GetIndex());
             constantsIndex = fgOutput->GetIndex();
         }
         auto config = Config::Instance();
