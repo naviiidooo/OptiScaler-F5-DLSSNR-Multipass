@@ -94,7 +94,8 @@ bool Sl_Inputs::setConstants(const sl::Constants& values, uint32_t frameId)
 
     if (dataFound)
     {
-        const int constantsIndex = (_currentIndex < BUFFER_COUNT) ? static_cast<int>(_currentIndex) : fgOutput->GetIndex();
+        const int constantsIndex =
+            (_currentIndex < BUFFER_COUNT) ? static_cast<int>(_currentIndex) : fgOutput->GetIndex();
         auto config = Config::Instance();
 
         // FG Evaluate part
