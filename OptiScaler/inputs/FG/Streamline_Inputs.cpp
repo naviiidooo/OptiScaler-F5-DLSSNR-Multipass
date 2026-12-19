@@ -94,8 +94,12 @@ bool Sl_Inputs::setConstants(const sl::Constants& values, uint32_t frameId)
 
     if (dataFound)
     {
-        const int constantsIndex =
-            (_currentIndex < BUFFER_COUNT) ? static_cast<int>(_currentIndex) : fgOutput->GetIndex();
+        int constantsIndex = (frameId > 0) ? IndexForFrameId(frameId) : static_cast<int>(_currentIndex);
+        if (constantsIndex < 0 || constantsIndex >= BUFFER_COUNT)
+        {
+            LOG_WARN("Frame ID {} not found for Streamline constants, using current index {}", frameId, fgOutput->GetIndex());
+            constantsIndex = fgOutput->GetIndex();
+        }
         auto config = Config::Instance();
 
         // FG Evaluate part
