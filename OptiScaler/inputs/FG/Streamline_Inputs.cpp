@@ -17,6 +17,11 @@ void Sl_Inputs::CheckForFrame(IFGFeature* fg, uint32_t frameId)
 
         fg->StartNewFrame();
         _currentIndex = fg->GetIndex();
+        mvsWidth[_currentIndex] = 0;
+        mvsHeight[_currentIndex] = 0;
+        mvScaleX[_currentIndex] = 0.0f;
+        mvScaleY[_currentIndex] = 0.0f;
+        hasMvScale[_currentIndex] = false;
 
         if (frameId != 0)
             _currentFrameId = frameId;
@@ -35,6 +40,11 @@ void Sl_Inputs::CheckForFrame(IFGFeature* fg, uint32_t frameId)
 
         fg->StartNewFrame();
         _currentIndex = fg->GetIndex();
+        mvsWidth[_currentIndex] = 0;
+        mvsHeight[_currentIndex] = 0;
+        mvScaleX[_currentIndex] = 0.0f;
+        mvScaleY[_currentIndex] = 0.0f;
+        hasMvScale[_currentIndex] = false;
         _currentFrameId = frameId;
         _frameIdIndex[_currentIndex] = _currentFrameId;
     }
@@ -247,11 +257,20 @@ bool Sl_Inputs::setConstants(const sl::Constants& values, uint32_t frameId)
         // Streamline is not 100% clear on if we should multiply by resolution or not.
         // But UE games and Dead Rising expect that multiplication to be done, even if the scale is 1.0.
         // bool multiplyByResolution = dataCopy.mvecScale.x != 1.f || dataCopy.mvecScale.y != 1.f;
-        bool multiplyByResolution = true;
-        if (multiplyByResolution)
-            fgOutput->SetMVScale(data.mvecScale.x * mvsWidth, data.mvecScale.y * mvsHeight);
-        else
-            fgOutput->SetMVScale(data.mvecScale.x, data.mvecScale.y);
+        // Constants and resource tags are not guaranteed to arrive in the same order. Save the raw
+        // Streamline scale against this frame; reportResource completes it once that frame's MV size is known.
+        const int constantsIndex = fgOutput->GetIndex();
+        if (constantsIndex >= 0 && constantsIndex < BUFFER_COUNT)
+        {
+            mvScaleX[constantsIndex] = data.mvecScale.x;
+            mvScaleY[constantsIndex] = data.mvecScale.y;
+            hasMvScale[constantsIndex] = true;
+            if (mvsWidth[constantsIndex] > 0 && mvsHeight[constantsIndex] > 0)
+            {
+                fgOutput->SetMVScale(data.mvecScale.x * static_cast<float>(mvsWidth[constantsIndex]),
+                                     data.mvecScale.y * static_cast<float>(mvsHeight[constantsIndex]), constantsIndex);
+            }
+        }
 
         fgOutput->SetCameraData(reinterpret_cast<float*>(&data.cameraPos), reinterpret_cast<float*>(&data.cameraUp),
                                 reinterpret_cast<float*>(&data.cameraRight), reinterpret_cast<float*>(&data.cameraFwd));
@@ -415,9 +434,18 @@ bool Sl_Inputs::reportResource(const sl::ResourceTag& tag, void* cmdBuffer, uint
 
     if (type == FG_ResourceType::Velocity)
     {
-        // Track locally for dispatch logic
-        mvsWidth = width;
-        mvsHeight = height;
+        // Keep dimensions with the frame id that owns this resource. Streamline can have several
+        // frames in flight, so a process-wide "last tagged MV size" can scale another frame's vectors.
+        if (frameIndex >= 0 && frameIndex < BUFFER_COUNT)
+        {
+            mvsWidth[frameIndex] = width;
+            mvsHeight[frameIndex] = height;
+            if (hasMvScale[frameIndex])
+            {
+                fgOutput->SetMVScale(mvScaleX[frameIndex] * static_cast<float>(width),
+                                     mvScaleY[frameIndex] * static_cast<float>(height), frameIndex);
+            }
+        }
     }
     else if (type == FG_ResourceType::HudlessColor)
     {
