@@ -94,6 +94,7 @@ bool Sl_Inputs::setConstants(const sl::Constants& values, uint32_t frameId)
 
     if (dataFound)
     {
+        const int constantsIndex = (_currentIndex < BUFFER_COUNT) ? static_cast<int>(_currentIndex) : fgOutput->GetIndex();
         auto config = Config::Instance();
 
         // FG Evaluate part
@@ -250,16 +251,16 @@ bool Sl_Inputs::setConstants(const sl::Constants& values, uint32_t frameId)
             data.cameraFar = data.cameraNear + 1.0f;
         }
 
-        fgOutput->SetCameraValues(data.cameraNear, data.cameraFar, data.cameraFOV, data.cameraAspectRatio, 0.0f);
+        fgOutput->SetCameraValues(data.cameraNear, data.cameraFar, data.cameraFOV, data.cameraAspectRatio, 0.0f,
+                                  constantsIndex);
 
-        fgOutput->SetJitter(data.jitterOffset.x, data.jitterOffset.y);
+        fgOutput->SetJitter(data.jitterOffset.x, data.jitterOffset.y, constantsIndex);
 
         // Streamline is not 100% clear on if we should multiply by resolution or not.
         // But UE games and Dead Rising expect that multiplication to be done, even if the scale is 1.0.
         // bool multiplyByResolution = dataCopy.mvecScale.x != 1.f || dataCopy.mvecScale.y != 1.f;
         // Constants and resource tags are not guaranteed to arrive in the same order. Save the raw
         // Streamline scale against this frame; reportResource completes it once that frame's MV size is known.
-        const int constantsIndex = fgOutput->GetIndex();
         if (constantsIndex >= 0 && constantsIndex < BUFFER_COUNT)
         {
             mvScaleX[constantsIndex] = data.mvecScale.x;
@@ -273,11 +274,12 @@ bool Sl_Inputs::setConstants(const sl::Constants& values, uint32_t frameId)
         }
 
         fgOutput->SetCameraData(reinterpret_cast<float*>(&data.cameraPos), reinterpret_cast<float*>(&data.cameraUp),
-                                reinterpret_cast<float*>(&data.cameraRight), reinterpret_cast<float*>(&data.cameraFwd));
+                                reinterpret_cast<float*>(&data.cameraRight), reinterpret_cast<float*>(&data.cameraFwd),
+                                constantsIndex);
 
-        fgOutput->SetReset(data.reset == sl::Boolean::eTrue);
+        fgOutput->SetReset(data.reset == sl::Boolean::eTrue, constantsIndex);
 
-        fgOutput->SetFrameTimeDelta(static_cast<float>(State::Instance().lastFGFrameTime));
+        fgOutput->SetFrameTimeDelta(static_cast<float>(State::Instance().lastFGFrameTime), constantsIndex);
     }
     else
     {
