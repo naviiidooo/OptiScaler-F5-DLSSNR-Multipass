@@ -7317,8 +7317,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                      composeNow.debugView, composeNow.compareMode);
             if (composeNow.hdrSafetyLimited)
                 LOG_INFO("DLSS-NR HDR composition safety: detail {:.2f} -> {:.2f}, colour {:.2f} -> {:.2f}",
-                         composeNow.requestedTransfer, composeNow.transfer,
-                         composeNow.requestedColour, composeNow.colour);
+                         composeNow.requestedTransfer, composeNow.transfer, composeNow.requestedColour,
+                         composeNow.colour);
         }
 
         // Supersampling down-leg. Average the Nx model answer back to native with the chosen filter, so
