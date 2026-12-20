@@ -8106,6 +8106,23 @@ void EvaluateInternal(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* p
     SuperiorRun::Evaluated();
     const Config& cfg = *Config::Instance();
     LatchKernelSet(cfg);
+
+    // Re-enabling NR can happen while its model and temporal resources are still parked-but-alive:
+    // ReleaseWhileOff deliberately waits ten seconds before releasing them. A quick off/on comparison
+    // must not resume that model's history as though the skipped frames had never happened.
+    static bool nrEnableStateKnown = false;
+    static bool lastNrEnabled = false;
+    const bool nrEnabled = cfg.DlssNrEnabled.value_or_default();
+    if (nrEnableStateKnown && nrEnabled && !lastNrEnabled)
+    {
+        g_nr.reset = true;
+        Late::Cancel();
+        DeferredSr::Cancel();
+        LOG_INFO("DLSS-NR: re-enabled during the session; temporal history reset before resuming");
+    }
+    nrEnableStateKnown = true;
+    lastNrEnabled = nrEnabled;
+
     // The virtual upscaler's backend pass under frame generation (ScopedNrInList) works in its own list: the
     // present-time Finished Picture pass would run on the presenting queue, which is not the game's when the library
     // presents itself.
