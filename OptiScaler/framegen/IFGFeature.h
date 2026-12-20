@@ -54,10 +54,10 @@ class IFGFeature
     float _cameraFar[BUFFER_COUNT] = {};
     float _cameraVFov[BUFFER_COUNT] = {};
     float _cameraAspectRatio[BUFFER_COUNT] = {};
-    float _cameraPosition[BUFFER_COUNT][3] {}; ///< The camera position in world space
-    float _cameraUp[BUFFER_COUNT][3] {};       ///< The camera up normalized vector in world space.
-    float _cameraRight[BUFFER_COUNT][3] {};    ///< The camera right normalized vector in world space.
-    float _cameraForward[BUFFER_COUNT][3] {};  ///< The camera forward normalized vector in world space.
+    float _cameraPosition[BUFFER_COUNT][3] {};
+    float _cameraUp[BUFFER_COUNT][3] {};
+    float _cameraRight[BUFFER_COUNT][3] {};
+    float _cameraForward[BUFFER_COUNT][3] {};
     float _meterFactor[BUFFER_COUNT] = {};
     double _ftDelta[BUFFER_COUNT] = {};
     UINT64 _interpolationWidth[BUFFER_COUNT] = {};
@@ -69,10 +69,11 @@ class IFGFeature
     UINT64 _frameCount = 0;
     bool _allowLowerFrameId = false;
     UINT64 _lastDispatchedFrame = 0;
+    UINT64 _actuallyDispatchedFrame = 0;
     UINT64 _lastFGFrame = 0;
     bool _waitingNewFrameData = false;
     int _framesToInterpolate = -1;
-    bool _generationOff = false; // Dynamic MFG's 1X: the output generates nothing, it keeps its count and stays active
+    bool _generationOff = false;
     int _maxInterpolationCount = 1;
     bool _supportsDMFG = false;
 
@@ -90,12 +91,8 @@ class IFGFeature
 
     IID streamlineRiid {};
 
-    // ppRealObject is borrowed from the proxy (no reference of its own)
     bool CheckForRealObject(std::string functionName, IUnknown* pObject, IUnknown** ppRealObject);
 
-    // Swaps an owned Streamline proxy for an owned reference to its real object; the proxy is released. Overwriting
-    // the owned proxy with the borrowed pointer leaked the proxy, and our later Release dropped a reference never
-    // taken.
     template <typename T> void ReplaceWithRealObject(std::string functionName, T*& pObject)
     {
         IUnknown* real = nullptr;
@@ -106,8 +103,9 @@ class IFGFeature
         pObject->Release();
         pObject = static_cast<T*>(real);
     }
+    bool IsSlotReady(int index) const;
+    int ResolveDispatchSlot(UINT64& willDispatchFrame);
     int GetDispatchIndex(UINT64& willDispatchFrame);
-    UINT64 NextDispatchFrame();
     virtual void NewFrame() = 0;
 
   public:
@@ -119,7 +117,6 @@ class IFGFeature
     virtual bool Present() = 0;
     virtual void Activate() = 0;
     virtual void Deactivate() = 0;
-    // Deactivate and drop a pending resume, for when the game turns FG off
     void Disable();
     virtual void DestroyFGContext() = 0;
     virtual bool ReleaseSwapchain(HWND hwnd) = 0;
@@ -134,7 +131,7 @@ class IFGFeature
     bool IsResourceReady(FG_ResourceType type, int index = -1);
 
     bool IsUsingUI();
-    bool IsUsingUIAny(); // Same as IsUsingUI but checks if at least once buffer has UI
+    bool IsUsingUIAny();
     bool IsUsingDistortionField();
     bool IsUsingHudless(int index = -1);
     bool IsUsingHudlessAny();
@@ -144,10 +141,8 @@ class IFGFeature
 
     bool IsActive();
     bool IsPaused();
-    // Generating frames now: active, not paused, and not stood down waiting for the game's next frame data (IsActive
-    // stays true while it waits, so frame generation is picked up again on the next frame), nor at Dynamic MFG's 1X
     bool IsGenerating();
-    bool GenerationOff() const { return _generationOff; } // Dynamic MFG's 1X
+    bool GenerationOff() const { return _generationOff; }
     bool IsDispatched();
     bool IsLowResMV();
     bool IsAsync();
@@ -175,6 +170,8 @@ class IFGFeature
     bool GetDMFGSupport() const;
 
     void ResetCounters();
+    void ConfirmDispatched(UINT64 frameId);
+    void ClearAllResourceReady();
     void UpdateTarget();
 
     UINT64 FrameCount();
