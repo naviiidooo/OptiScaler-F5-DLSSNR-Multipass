@@ -49,6 +49,7 @@
 #include "DlssNr_TrimAnchors.h"
 #include "DlssNr_AutoTrimDefault.h"
 #include "DlssNr_ColourEncoding.h"
+#include "DlssNr_HdrComposition.h"
 #include <dlssnr/DlssNr_ColourEncodingStatus.h>
 #include <dlssnr/DlssNr_LutPack.h>
 #include <dlssnr/DlssNr_LutStatus.h>
@@ -7187,7 +7188,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         fillLiveWhitePoint(resolveParams);
         resolveParams.Width = width;
         resolveParams.Height = height;
-        resolveParams.TransferStrength = cfg.DlssNrTransferStrength.value_or_default();
+        const auto compositionStrengths = DlssNrHdrComposition::EffectiveStrengths(
+            cfg.DlssNrTransferStrength.value_or_default(), cfg.DlssNrColourStrength.value_or_default(), isHdrBuffer);
+        resolveParams.TransferStrength = compositionStrengths.detail;
         resolveParams.SkinProtection = cfg.DlssNrSkinProtection.value_or_default();
         resolveParams.ShowSkinMask = cfg.DlssNrShowSkinMask.value_or_default();
         resolveParams.SkinDetail = SkinStrength(cfg.DlssNrSkinDetail.value_or_default());
@@ -7195,7 +7198,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             cfg.DlssNrSkinToneEnabled.value_or_default() ? SkinStrength(cfg.DlssNrSkinColour.value_or_default()) : 0.0f;
         resolveParams.EnvironmentDetail = SkinStrength(cfg.DlssNrEnvironmentDetail.value_or_default());
         resolveParams.EnvironmentColour = SkinStrength(cfg.DlssNrEnvironmentColour.value_or_default());
-        resolveParams.ColourStrength = cfg.DlssNrColourStrength.value_or_default();
+        resolveParams.ColourStrength = compositionStrengths.colour;
         // Replace's detail injection puts back the game frame's own fine texture, which is what a style removed:
         // off while the picture was restyled, so Replace shows the model's painting of the restyled picture.
         resolveParams.ReplaceDetailStrength =
@@ -7245,6 +7248,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             float whitePoint;
             float transfer;
             float colour;
+            float requestedTransfer;
+            float requestedColour;
+            bool hdrSafetyLimited;
             float maxRatio;
             unsigned int passthrough;
             unsigned int debugView;
@@ -7269,6 +7275,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                                          std::round(resolveParams.WhitePoint * 100.0f) / 100.0f,
                                          resolveParams.TransferStrength,
                                          resolveParams.ColourStrength,
+                                         cfg.DlssNrTransferStrength.value_or_default(),
+                                         cfg.DlssNrColourStrength.value_or_default(),
+                                         compositionStrengths.limited,
                                          resolveParams.MaxRatio,
                                          resolveParams.Passthrough,
                                          resolveParams.DebugView,
@@ -7284,6 +7293,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         if (!loggedCompose.valid || loggedCompose.whitePoint != composeNow.whitePoint ||
             loggedCompose.transfer != composeNow.transfer || loggedCompose.colour != composeNow.colour ||
+            loggedCompose.requestedTransfer != composeNow.requestedTransfer ||
+            loggedCompose.requestedColour != composeNow.requestedColour ||
+            loggedCompose.hdrSafetyLimited != composeNow.hdrSafetyLimited ||
             loggedCompose.maxRatio != composeNow.maxRatio || loggedCompose.passthrough != composeNow.passthrough ||
             loggedCompose.debugView != composeNow.debugView || loggedCompose.compareMode != composeNow.compareMode ||
             loggedCompose.residual != composeNow.residual || loggedCompose.workW != composeNow.workW ||
@@ -7303,6 +7315,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                                                               composeNow.superiorPreset),
                      composeNow.workW, composeNow.workH, composeNow.passes, composeNow.passFeedback,
                      composeNow.debugView, composeNow.compareMode);
+            if (composeNow.hdrSafetyLimited)
+                LOG_INFO("DLSS-NR HDR composition safety: detail {:.2f} -> {:.2f}, colour {:.2f} -> {:.2f}",
+                         composeNow.requestedTransfer, composeNow.transfer,
+                         composeNow.requestedColour, composeNow.colour);
         }
 
         // Supersampling down-leg. Average the Nx model answer back to native with the chosen filter, so
