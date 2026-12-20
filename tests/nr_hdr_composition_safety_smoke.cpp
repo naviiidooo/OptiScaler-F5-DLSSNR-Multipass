@@ -1,5 +1,4 @@
 #include "../OptiScaler/shaders/dlssnr/DlssNr_HdrComposition.h"
-#include <cmath>
 #include <cstdio>
 #include <stdexcept>
 
