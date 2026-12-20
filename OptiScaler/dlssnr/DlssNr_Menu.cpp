@@ -6084,7 +6084,8 @@ static void RenderOutputPage(Config* config, float menuResScale, const NrCommon&
         if (ImGui::SmallButton("Reset##detail"))
             config->DlssNrTransferStrength = 1.0f;
 
-        HelpMarker("Higher: more NR detail (above 1 exaggerated on tone-mapped frames). Linear HDR caps this at 1 to avoid highlight shimmer. 0: none. Default: 1.");
+        HelpMarker("Higher: more NR detail (above 1 exaggerated on tone-mapped frames). Linear HDR caps this at 1 to "
+                   "avoid highlight shimmer. 0: none. Default: 1.");
 
         float colour = config->DlssNrColourStrength.value_or_default();
         if (ImGui::SliderFloat("Colour strength", &colour, 0.0f, 4.0f, "%.2f"))
@@ -6094,7 +6095,8 @@ static void RenderOutputPage(Config* config, float menuResScale, const NrCommon&
         if (ImGui::SmallButton("Reset##colour"))
             config->DlssNrColourStrength = 1.0f;
 
-        HelpMarker("Higher: stronger NR colour (above 1 more saturated on tone-mapped frames). Linear HDR caps this at 1 to avoid colour bloom. 0: keeps the game's colours. Default: 1.");
+        HelpMarker("Higher: stronger NR colour (above 1 more saturated on tone-mapped frames). Linear HDR caps this at "
+                   "1 to avoid colour bloom. 0: keeps the game's colours. Default: 1.");
     }
 
     // The LUT stack that grades NR's result has its own page (it also runs without NR).
