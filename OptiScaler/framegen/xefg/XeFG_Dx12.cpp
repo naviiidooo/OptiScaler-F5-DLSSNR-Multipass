@@ -993,6 +993,13 @@ void XeFG_Dx12::Deactivate()
         // Activate switches frame generation back on
         _generationOff = false;
 
+        if (!_isActive)
+        {
+            _lastDispatchedFrame = 0;
+            _actuallyDispatchedFrame = 0;
+            ClearAllResourceReady();
+        }
+
         LOG_INFO("SetEnabled: false, result: {} ({})", magic_enum::enum_name(result), (UINT) result);
     }
 }
@@ -1352,6 +1359,8 @@ bool XeFG_Dx12::Dispatch()
     }
 
     LOG_DEBUG("Result: Ok");
+
+    ConfirmDispatched(willDispatchFrame);
 
     return true;
 }

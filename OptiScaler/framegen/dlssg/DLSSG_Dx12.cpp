@@ -321,6 +321,9 @@ void DLSSG_Dx12::Deactivate()
         StreamlineProxy::ReflexSetOptions()(reflexConst);
 
         _isActive = false;
+        _lastDispatchedFrame = 0;
+        _actuallyDispatchedFrame = 0;
+        ClearAllResourceReady();
     }
 }
 
@@ -387,6 +390,23 @@ bool DLSSG_Dx12::Dispatch()
         _framesToInterpolate = targetCount;
     }
 
+    // DLSS-G validates Reflex when it is enabled. Set Reflex first, and do not
+    // enable DLSS-G if Reflex could not be activated (including after Deactivate
+    // turned it off during an FG transition).
+    sl::ReflexOptions reflexConst = {};
+    // Boost when Optical F5Low's low latency stands aside for us and the player asked for it (Boost)
+    reflexConst.mode = native::lowlatency::WantsBoostForFrameGeneration() ? sl::ReflexMode::eLowLatencyWithBoost
+                                                                          : sl::ReflexMode::eLowLatency;
+    reflexConst.useMarkersToOptimize = ReflexHooks::gameIsSendingMarkers();
+
+    auto reflexSetOptionsResult = StreamlineProxy::ReflexSetOptions()(reflexConst);
+    if (reflexSetOptionsResult != sl::Result::eOk)
+    {
+        LOG_ERROR("Couldn't set Reflex options, error: {}; skipping DLSSG enable",
+                  magic_enum::enum_name(reflexSetOptionsResult));
+        return false;
+    }
+
     sl::DLSSGOptions options {};
     options.mode = sl::DLSSGMode::eOn;
     options.numFramesToGenerate = _framesToInterpolate;
@@ -408,19 +428,6 @@ bool DLSSG_Dx12::Dispatch()
     else
     {
         DLSSG_Common::LogVramEstimate(viewport, options.numFramesToGenerate);
-    }
-
-    sl::ReflexOptions reflexConst = {};
-    // Boost when Optical F5Low's low latency stands aside for us and the player asked for it (Boost)
-    reflexConst.mode = native::lowlatency::WantsBoostForFrameGeneration() ? sl::ReflexMode::eLowLatencyWithBoost
-                                                                           : sl::ReflexMode::eLowLatency;
-    reflexConst.useMarkersToOptimize = ReflexHooks::gameIsSendingMarkers();
-
-    auto reflexSetOptionsResult = StreamlineProxy::ReflexSetOptions()(reflexConst);
-
-    if (reflexSetOptionsResult != sl::Result::eOk)
-    {
-        LOG_ERROR("Couldn't set Reflex options, error: {}", magic_enum::enum_name(reflexSetOptionsResult));
     }
 
     if (!_haveHudless.has_value())
@@ -593,6 +600,8 @@ bool DLSSG_Dx12::Dispatch()
     }
 
     LOG_DEBUG("Result: Ok");
+
+    ConfirmDispatched(willDispatchFrame);
 
     return true;
 }

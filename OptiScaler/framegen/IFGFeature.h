@@ -69,6 +69,7 @@ class IFGFeature
     UINT64 _frameCount = 0;
     bool _allowLowerFrameId = false;
     UINT64 _lastDispatchedFrame = 0;
+    UINT64 _actuallyDispatchedFrame = 0;
     UINT64 _lastFGFrame = 0;
     bool _waitingNewFrameData = false;
     int _framesToInterpolate = -1;
@@ -106,8 +107,9 @@ class IFGFeature
         pObject->Release();
         pObject = static_cast<T*>(real);
     }
+    bool IsSlotReady(int index) const;
+    int ResolveDispatchSlot(UINT64& willDispatchFrame);
     int GetDispatchIndex(UINT64& willDispatchFrame);
-    UINT64 NextDispatchFrame();
     virtual void NewFrame() = 0;
 
   public:
@@ -175,6 +177,8 @@ class IFGFeature
     bool GetDMFGSupport() const;
 
     void ResetCounters();
+    void ConfirmDispatched(UINT64 frameId);
+    void ClearAllResourceReady();
     void UpdateTarget();
 
     UINT64 FrameCount();

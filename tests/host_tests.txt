@@ -57,6 +57,7 @@ nr_finished_dx11_rules_smoke
 nr_finished_vk_rules_smoke
 nr_follow_game_smoke
 nr_game_scale_smoke
+nr_hdr_composition_safety_smoke
 nr_generic_depth_smoke
 nr_gpu_time_smoke
 nr_guides_smoke

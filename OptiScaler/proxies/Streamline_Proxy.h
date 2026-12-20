@@ -362,8 +362,26 @@ class StreamlineProxy
     static bool DisableReflex()
     {
         sl::ReflexOptions options {};
-        options.mode = sl::ReflexMode::eOff;
-        options.useMarkersToOptimize = false;
+
+        // DLSS-G requires Reflex to be active at runtime. OptiScaler normally
+        // disables Streamline Reflex because it owns frame pacing, but doing
+        // that while DLSSG is the selected FG output makes DLSSG reject the
+        // feature with eDLSSGStatusFailReflexNotDetectedAtRuntime.
+        const bool dlssgNeedsReflex =
+            State::Instance().activeFgOutput == FGOutput::DLSSG &&
+            Config::Instance()->FN_ForceReflex.value_or_default() != ForceReflex::ForceDisable;
+
+        if (dlssgNeedsReflex)
+        {
+            options.mode = sl::ReflexMode::eLowLatencyWithBoost;
+            options.useMarkersToOptimize = true;
+            LOG_INFO("Keeping Streamline Reflex enabled for DLSS-G frame generation");
+        }
+        else
+        {
+            options.mode = sl::ReflexMode::eOff;
+            options.useMarkersToOptimize = false;
+        }
 
         return _slReflexSetOptions(options) == sl::Result::eOk;
     }

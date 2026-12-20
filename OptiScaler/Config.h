@@ -495,8 +495,9 @@ class Config
     NrExtraPass DlssNrExtraPasses[27]; // pass 4..30; legacy pass 2/3 keys stay compatible
 
     // How much of the model's edit reaches the frame. Separated because detail synthesis is a luminance
-    // edit and any colour shift is usually the part you do not want, and allowed past 1.0 because
-    // exaggerating an edit is the only honest way to see whether there is one.
+    // edit and any colour shift is usually the part you do not want. Values above 1.0 exaggerate the edit
+    // on tone-mapped frames; linear-HDR composition caps both effective strengths at 1.0 to avoid
+    // amplifying highlight shimmer and colour bloom (the saved values are preserved).
     CustomOptional<float> DlssNrTransferStrength { 1.0f };
     CustomOptional<float> DlssNrColourStrength { 1.0f };
 

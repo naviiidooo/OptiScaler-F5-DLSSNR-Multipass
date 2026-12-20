@@ -5,22 +5,48 @@
 
 int IFGFeature::GetIndex() { return (_frameCount % BUFFER_COUNT); }
 
-int IFGFeature::GetIndexWillBeDispatched() { return (NextDispatchFrame() % BUFFER_COUNT); }
+int IFGFeature::GetIndexWillBeDispatched()
+{
+    UINT64 dispatchFrame = 0;
+    const auto diff = _frameCount - _lastDispatchedFrame;
+    if (diff > Config::Instance()->FGAllowedFrameAhead.value_or_default() || _lastDispatchedFrame == 0)
+    {
+        // Keep resource tagging deterministic: Depth and Motion Vectors for one frame
+        // must resolve to the same ring-buffer slot, even while the frame is being tagged.
+        if (HasResource(FG_ResourceType::Depth))
+            dispatchFrame = _frameCount;
+        else
+            dispatchFrame = _lastDispatchedFrame + 1;
+    }
+    else
+    {
+        dispatchFrame = _lastDispatchedFrame + 1;
+    }
+
+    return static_cast<int>(dispatchFrame % BUFFER_COUNT);
+}
 
 UINT64 IFGFeature::StartNewFrame()
 {
     _frameCount++;
 
-    if (_lastDispatchedFrame == 0 || (_frameCount - _lastDispatchedFrame) > 2)
+    if (!IsActive() || IsPaused())
     {
-        // Nothing dispatches while FG is off, inactive or paused, so this isn't worth a warning then
-        if (Config::Instance()->IsFGEnabled() && IsActive() && !IsPaused())
-            LOG_WARN("Frame count jumped too much! _frameCount: {}, _lastDispatchedFrame: {}", _frameCount,
-                     _lastDispatchedFrame);
-        else
-            LOG_DEBUG("Resync while FG isn't dispatching, _frameCount: {}, _lastDispatchedFrame: {}", _frameCount,
-                      _lastDispatchedFrame);
-
+        _lastDispatchedFrame = _frameCount;
+        _actuallyDispatchedFrame = _frameCount;
+    }
+    else if (_lastDispatchedFrame == 0)
+    {
+        _lastDispatchedFrame = _frameCount - 1;
+    }
+    else if (_frameCount > _lastDispatchedFrame && (_frameCount - _lastDispatchedFrame) > 2)
+    {
+        LOG_WARN("Frame count jumped too much! _frameCount: {}, _lastDispatchedFrame: {}", _frameCount,
+                 _lastDispatchedFrame);
+        _lastDispatchedFrame = _frameCount - 1;
+    }
+    else if (_frameCount <= _lastDispatchedFrame)
+    {
         _lastDispatchedFrame = _frameCount - 1;
     }
 
@@ -111,45 +137,96 @@ bool IFGFeature::CheckForRealObject(std::string functionName, IUnknown* pObject,
     return false;
 }
 
-int IFGFeature::GetDispatchIndex(UINT64& willDispatchFrame)
+bool IFGFeature::IsSlotReady(int index) const
 {
-    LOG_DEBUG("_lastDispatchedFrame: {},  _frameCount: {}", _lastDispatchedFrame, _frameCount);
+    if (index < 0 || index >= BUFFER_COUNT)
+        return false;
 
-    // We are in same frame
-    if (_frameCount == _lastDispatchedFrame)
-        return -1;
+    const auto depth = _resourceReady[index].find(FG_ResourceType::Depth);
+    if (depth == _resourceReady[index].end() || !depth->second)
+        return false;
 
-    willDispatchFrame = NextDispatchFrame();
+    const auto velocity = _resourceReady[index].find(FG_ResourceType::Velocity);
+    if (velocity == _resourceReady[index].end() || !velocity->second)
+        return false;
 
-    _lastDispatchedFrame = willDispatchFrame;
-    _lastFGFrame = State::Instance().fgLastFrame;
-
-    return (willDispatchFrame % BUFFER_COUNT);
+    return true;
 }
 
-// Shared by GetDispatchIndex and GetIndexWillBeDispatched so they pick the same slot
-UINT64 IFGFeature::NextDispatchFrame()
+int IFGFeature::ResolveDispatchSlot(UINT64& willDispatchFrame)
 {
-    // Nothing dispatched since (re)activation: +1 would be frame 1 while the tagged frame is the current one, and XeFG
-    // needs the dispatched frame id to match it
-    if (_lastDispatchedFrame == 0)
-        return _frameCount;
-
-    auto frame = _lastDispatchedFrame + 1; // By default render next one
-
-    auto diff = _frameCount - _lastDispatchedFrame;
-    if (diff > Config::Instance()->FGAllowedFrameAhead.value_or_default())
+    if (_frameCount == _actuallyDispatchedFrame && _frameCount != 0)
     {
-        auto index = GetIndex();
+        willDispatchFrame = _actuallyDispatchedFrame;
+        return -1;
+    }
 
-        if (HasResource(FG_ResourceType::Depth, index) || HasResource(FG_ResourceType::Velocity, index) ||
-            HasResource(FG_ResourceType::UIColor, index) || HasResource(FG_ResourceType::HudlessColor, index))
+    if (_lastDispatchedFrame > _actuallyDispatchedFrame)
+    {
+        const int pendingSlot = static_cast<int>(_lastDispatchedFrame % BUFFER_COUNT);
+        if (IsSlotReady(pendingSlot))
         {
-            frame = _frameCount; // Set dispatch frame as latest one
+            willDispatchFrame = _lastDispatchedFrame;
+            return pendingSlot;
         }
     }
 
-    return frame;
+    const UINT64 nextFrame = _lastDispatchedFrame + 1;
+    const int nextSlot = static_cast<int>(nextFrame % BUFFER_COUNT);
+    if (IsSlotReady(nextSlot))
+    {
+        willDispatchFrame = nextFrame;
+        return nextSlot;
+    }
+
+    if (_frameCount > nextFrame)
+    {
+        const int currentSlot = static_cast<int>(_frameCount % BUFFER_COUNT);
+        if (IsSlotReady(currentSlot))
+        {
+            willDispatchFrame = _frameCount;
+            return currentSlot;
+        }
+
+        const UINT64 previousFrame = _frameCount - 1;
+        if (previousFrame > _lastDispatchedFrame)
+        {
+            const int previousSlot = static_cast<int>(previousFrame % BUFFER_COUNT);
+            if (IsSlotReady(previousSlot))
+            {
+                willDispatchFrame = previousFrame;
+                return previousSlot;
+            }
+        }
+    }
+
+    if (_lastDispatchedFrame == 0 && _frameCount > 0)
+    {
+        const int currentSlot = static_cast<int>(_frameCount % BUFFER_COUNT);
+        if (IsSlotReady(currentSlot))
+        {
+            willDispatchFrame = _frameCount;
+            return currentSlot;
+        }
+    }
+
+    willDispatchFrame = 0;
+    return -1;
+}
+
+int IFGFeature::GetDispatchIndex(UINT64& willDispatchFrame)
+{
+    LOG_DEBUG("_lastDispatchedFrame: {}, _actuallyDispatchedFrame: {}, _frameCount: {}", _lastDispatchedFrame,
+              _actuallyDispatchedFrame, _frameCount);
+
+    const int slot = ResolveDispatchSlot(willDispatchFrame);
+    if (slot >= 0)
+    {
+        _lastDispatchedFrame = willDispatchFrame;
+        _lastFGFrame = State::Instance().fgLastFrame;
+    }
+
+    return slot;
 }
 
 bool IFGFeature::IsActive() { return _isActive || _waitingNewFrameData; }
@@ -306,7 +383,26 @@ void IFGFeature::GetInterpolationPos(UINT& left, UINT& top, int index)
         top = 0;
 }
 
-void IFGFeature::ResetCounters() { _targetFrame = _frameCount; }
+void IFGFeature::ResetCounters()
+{
+    _targetFrame = _frameCount;
+    _lastDispatchedFrame = 0;
+    _actuallyDispatchedFrame = 0;
+    ClearAllResourceReady();
+}
+
+void IFGFeature::ConfirmDispatched(UINT64 frameId)
+{
+    _actuallyDispatchedFrame = frameId;
+    _lastDispatchedFrame = frameId;
+    _resourceReady[frameId % BUFFER_COUNT].clear();
+}
+
+void IFGFeature::ClearAllResourceReady()
+{
+    for (int i = 0; i < BUFFER_COUNT; i++)
+        _resourceReady[i].clear();
+}
 
 void IFGFeature::UpdateTarget()
 {

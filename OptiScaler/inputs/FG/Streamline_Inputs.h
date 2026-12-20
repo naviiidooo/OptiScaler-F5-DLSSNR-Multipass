@@ -24,8 +24,13 @@ class Sl_Inputs
     uint32_t _lastPresentFrameId = UINT32_MAX;
     uint32_t _frameIdIndex[BUFFER_COUNT] = { UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX };
 
-    uint64_t mvsWidth = 0;
-    uint32_t mvsHeight = 0;
+    // Streamline may tag resources and constants in either order, and more than one frame can be in flight.
+    // Keep motion-vector dimensions and the raw scale with the frame slot they describe.
+    uint64_t mvsWidth[BUFFER_COUNT] = {};
+    uint32_t mvsHeight[BUFFER_COUNT] = {};
+    float mvScaleX[BUFFER_COUNT] = {};
+    float mvScaleY[BUFFER_COUNT] = {};
+    bool hasMvScale[BUFFER_COUNT] = {};
 
     void CheckForFrame(IFGFeature* fg, uint32_t frameId);
     int IndexForFrameId(uint32_t frameId) const;
