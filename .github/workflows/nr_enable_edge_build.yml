@@ -1,0 +1,55 @@
+name: NR enable-edge validation build
+
+on:
+  push:
+    branches: [reflex2-nr-enable-edge-reset-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Release x64
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: 'true'
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+      - name: Build
+        run: msbuild /m /p:Configuration=Release /p:Platform=x64 OptiScaler.sln /verbosity:minimal
+      - name: Build the Kernels kit
+        shell: pwsh
+        run: |
+          if (Test-Path tools/nr_kernels_kit/nr_kernels_kit.vcxproj) {
+              msbuild /m /p:Configuration=Release /p:Platform=x64 tools/nr_kernels_kit/nr_kernels_kit.vcxproj /verbosity:minimal
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Keep the built DLLs
+        uses: actions/upload-artifact@v7.0.0
+        with:
+          name: OptiScaler-nr-enable-edge-reset
+          path: |
+            x64/Release/OptiScaler.dll
+            x64/Release/OptiScaler.pdb
+            x64/Release/a/*.dll
+            x64/Release/nr_engine/nr_engine.dll
+          retention-days: 14
+          if-no-files-found: error
+  host-tests:
+    name: Host tests (no GPU)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: false
+      - name: Fetch the Vulkan headers
+        run: git submodule update --init external/vulkan
+      - name: Build and run the listed host tests
+        shell: pwsh
+        run: |
+          ./tools/run_host_tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
