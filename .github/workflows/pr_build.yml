@@ -9,7 +9,7 @@ on:
   pull_request:
     branches: [ 'main', 'release/**' ]
   push:
-    branches: [ 'release/**', 'reflex2-hdr-compose-safety' ]
+    branches: [ 'release/**' ]
   workflow_dispatch:
 
 concurrency:
