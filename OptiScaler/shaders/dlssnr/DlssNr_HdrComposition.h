@@ -19,10 +19,10 @@ struct Strengths
 inline Strengths EffectiveStrengths(float detail, float colour, bool linearHdr)
 {
     if (!linearHdr)
-        return {detail, colour, false};
+        return { detail, colour, false };
 
     const float safeDetail = std::min(detail, 1.0f);
     const float safeColour = std::min(colour, 1.0f);
-    return {safeDetail, safeColour, safeDetail != detail || safeColour != colour};
+    return { safeDetail, safeColour, safeDetail != detail || safeColour != colour };
 }
 } // namespace DlssNrHdrComposition
